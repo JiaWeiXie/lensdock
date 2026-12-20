@@ -18,7 +18,7 @@ pnpm test         # vitest (coordinate contract, selection and alignment, histor
 pnpm typecheck
 ```
 
-`mise.toml` pins node 24.22.1 / pnpm 11.28.8; `.npmrc` stores exact versions.
+`mise.toml` pins node 24.24.0 / pnpm 11.28.8; `.npmrc` stores exact versions.
 
 ## Dependency pins (exact)
 
@@ -33,7 +33,7 @@ pnpm typecheck
 | @fontsource/noto-color-emoji | 5.3.2 | OFL-1.1 |
 | @fontsource/ibm-plex-sans | 5.3.0 | OFL-1.1 |
 | @fontsource/ibm-plex-mono | 5.3.0 | OFL-1.1 |
-| vite | 8.3.5 | MIT |
+| vite | 8.3.8 | MIT |
 | @vitejs/plugin-react | 6.1.2 | MIT |
 | typescript | 5.9.3 | Apache-2.0 |
 | vitest | 5.0.5 | MIT |

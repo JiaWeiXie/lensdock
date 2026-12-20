@@ -3,8 +3,8 @@ lockfile = true
 
 [tools]
 # go must equal go.mod `toolchain` and the GO_IMAGE ARG in docker/browser/Dockerfile (`mise run check:pins`).
-go = "1.27.3"
-node = "24.22.1"
+go = "1.27.5"
+node = "24.24.0"
 pnpm = "11.28.8"
 python = "3.13.17"
 uv = "0.13.5"

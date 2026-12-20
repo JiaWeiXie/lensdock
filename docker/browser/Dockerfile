@@ -6,7 +6,7 @@
 # Both base images are pinned to multi-arch index digests. Refresh them together with
 # mise.toml / go.mod (see docs/UPDATE-RUNBOOK.md); tests/e2e/check-pins.sh guards the Go pin.
 
-ARG GO_IMAGE=golang:1.27.3-trixie@sha256:fbb7ae40b62ff8afe31662df570d39b4f5052ac32b90dae8e60d7657a20a74f4
+ARG GO_IMAGE=golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50
 ARG BASE_DIGEST=sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
 ARG DEBIAN_IMAGE=debian:trixie-slim@${BASE_DIGEST}
 ARG APT_MIN_VERSION=3.0.4
