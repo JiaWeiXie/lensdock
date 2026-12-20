@@ -7,7 +7,7 @@
 # mise.toml / go.mod (see docs/UPDATE-RUNBOOK.md); tests/e2e/check-pins.sh guards the Go pin.
 
 ARG GO_IMAGE=golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50
-ARG BASE_DIGEST=sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+ARG BASE_DIGEST=sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747
 ARG DEBIAN_IMAGE=debian:trixie-slim@${BASE_DIGEST}
 ARG APT_MIN_VERSION=3.0.4
 
