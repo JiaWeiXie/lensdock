@@ -105,6 +105,7 @@ mise_go=$(first_match "$mise_file" '^go[[:space:]]*=[[:space:]]*"([0-9]+\.[0-9]+
 mod_toolchain=$(first_match "$mod_file" '^toolchain[[:space:]]+go([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$')
 mod_go=$(first_match "$mod_file" '^go[[:space:]]+([0-9]+\.[0-9]+(\.[0-9]+)?)[[:space:]]*$')
 docker_go=$(first_match "$runtime_docker_file" '^ARG[[:space:]]+GO_IMAGE=golang:([0-9]+\.[0-9]+\.[0-9]+)-trixie@sha256:[0-9a-f]{64}[[:space:]]*$')
+gateway_docker_go=$(first_match "$gateway_docker_file" '^ARG[[:space:]]+GO_IMAGE=golang:([0-9]+\.[0-9]+\.[0-9]+)-trixie@sha256:[0-9a-f]{64}[[:space:]]*$')
 runtime_base_digest=$(first_match "$runtime_docker_file" '^ARG[[:space:]]+BASE_DIGEST=(sha256:[0-9a-f]{64})[[:space:]]*$')
 gateway_base_digest=$(first_match "$gateway_docker_file" '^ARG[[:space:]]+BASE_DIGEST=(sha256:[0-9a-f]{64})[[:space:]]*$')
 runtime_apt_min=$(first_match "$runtime_docker_file" '^ARG[[:space:]]+APT_MIN_VERSION=([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$')
@@ -115,6 +116,7 @@ gateway_zlib_min=$(first_match "$gateway_docker_file" '^ARG[[:space:]]+ZLIB_MIN_
 [[ -n $mod_toolchain ]] || err "go.mod: no 'toolchain goX.Y.Z' line"
 [[ -n $mod_go ]] || err "go.mod: no 'go X.Y' line"
 [[ -n $docker_go ]] || err "Dockerfile: no 'ARG GO_IMAGE=golang:X.Y.Z-trixie@sha256:<digest>' line"
+[[ -n $gateway_docker_go ]] || err "gateway Dockerfile: no 'ARG GO_IMAGE=golang:X.Y.Z-trixie@sha256:<digest>' line"
 [[ -n $runtime_base_digest ]] || err "runtime Dockerfile: no 'ARG BASE_DIGEST=sha256:<digest>' line"
 [[ -n $gateway_base_digest ]] || err "gateway Dockerfile: no 'ARG BASE_DIGEST=sha256:<digest>' line"
 [[ -n $runtime_apt_min ]] || err "runtime Dockerfile: no 'ARG APT_MIN_VERSION=x.y.z' line"
@@ -124,6 +126,7 @@ gateway_zlib_min=$(first_match "$gateway_docker_file" '^ARG[[:space:]]+ZLIB_MIN_
 
 [[ $mise_go == "$mod_toolchain" ]] || err "mise.toml go=$mise_go but go.mod toolchain=go$mod_toolchain"
 [[ $mise_go == "$docker_go" ]] || err "mise.toml go=$mise_go but Dockerfile GO_IMAGE=golang:$docker_go-trixie"
+[[ $mise_go == "$gateway_docker_go" ]] || err "mise.toml go=$mise_go but gateway Dockerfile GO_IMAGE=golang:$gateway_docker_go-trixie"
 [[ $mod_toolchain == "$mod_go" || $mod_toolchain == "$mod_go".* ]] ||
   err "go.mod: toolchain go$mod_toolchain is not within the 'go $mod_go' language version"
 [[ $runtime_base_digest == "$gateway_base_digest" ]] ||
