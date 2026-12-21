@@ -32,16 +32,22 @@ export function TopBar(): ReactNode {
   const [route, navigate] = useRoute();
   const [toolsExpanded, setToolsExpanded] = useState(false);
 
+  const ownerText = owner.mine
+    ? t('top.lease.human')
+    : owner.state === 'HUMAN'
+      ? t('top.lease.otherHuman')
+      : owner.state === 'AGENT'
+        ? t('top.lease.agent')
+        : t(owner.labelKey);
+
   const leasePill: { kind: 'paused' | 'human' | 'agent' | 'other'; text: string } =
     collabMode === 'enabled' && agentPaused
-      ? { kind: 'paused', text: t('top.lease.paused') }
+      ? { kind: 'paused', text: `${t('top.lease.paused')} · ${ownerText}` }
       : owner.mine
-        ? { kind: 'human', text: t('top.lease.human') }
-        : owner.state === 'HUMAN'
-          ? { kind: 'other', text: t('top.lease.otherHuman') }
-          : owner.state === 'AGENT'
-            ? { kind: 'agent', text: t('top.lease.agent') }
-            : { kind: 'other', text: t(owner.labelKey) };
+        ? { kind: 'human', text: ownerText }
+        : owner.state === 'AGENT'
+          ? { kind: 'agent', text: ownerText }
+          : { kind: 'other', text: ownerText };
 
   const connection: { tone: Tone; text: string } = (() => {
     switch (rfb.phase) {

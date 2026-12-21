@@ -42,11 +42,15 @@ export function FilesPanel(): ReactNode {
   const [deleteError, setDeleteError] = useState<{ workspaceId: string; area: FileArea; name: string; message: string } | null>(null);
   const [dragging, setDragging] = useState(false);
   const abort = useRef<AbortController | null>(null);
+  const listSeqRef = useRef(0);
   const deleteTriggerRefs = useRef<Map<string, HTMLElement>>(new Map());
   const cancelBtnRef = useRef<HTMLSpanElement | null>(null);
   const operator = canOperate(actor?.role);
 
   useEffect(() => {
+    listSeqRef.current += 1;
+    setListing(null);
+    setError(null);
     setConfirmDelete(null);
     setDeleteError(null);
   }, [workspaceId, area]);
@@ -60,10 +64,14 @@ export function FilesPanel(): ReactNode {
   }, [confirmDelete]);
 
   const refresh = useCallback(async (): Promise<void> => {
+    const seq = ++listSeqRef.current;
     try {
-      setListing(await listFiles(workspaceId, area));
+      const next = await listFiles(workspaceId, area);
+      if (seq !== listSeqRef.current) return;
+      setListing(next);
       setError(null);
     } catch (err) {
+      if (seq !== listSeqRef.current) return;
       setError(err as ApiError);
     }
   }, [workspaceId, area]);
