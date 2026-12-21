@@ -3,10 +3,10 @@ import type { DeliveryState } from '@/api/types';
 import { Chip, type Tone } from '@/components/ui';
 import type { IconName } from '@/components/icons';
 import { useI18n, type MessageKey } from '@/i18n';
-import { hasDetail, progressLabel } from './progress';
+import { hasDetail } from './progress';
 
 /**
- * The chip shows the primary progress (Sent / In progress / Done, or ready/canceled). When the
+ * The chip shows the primary progress (Unread / Read / Resolved / Cancelled). When the
  * exact delivery state says more, that detail is appended so "queued" and "read" never pass for
  * "executed" and an Agent-reported result never passes for verified.
  */
@@ -20,32 +20,29 @@ export const DELIVERY_LABEL: Record<DeliveryState, MessageKey> = {
   CANCELLED: 'delivery.CANCELLED',
 };
 
-const TONE: Record<DeliveryState, Tone> = {
-  READY: 'neutral',
-  QUEUED: 'amber',
-  ACKNOWLEDGED: 'agent',
-  IN_PROGRESS: 'teal',
-  RESOLVED: 'amber',
-  VERIFIED: 'ok',
-  CANCELLED: 'danger',
-};
-
-const ICON: Record<DeliveryState, IconName> = {
-  READY: 'file',
-  QUEUED: 'send',
-  ACKNOWLEDGED: 'eye',
-  IN_PROGRESS: 'activity',
-  RESOLVED: 'warning',
-  VERIFIED: 'check',
-  CANCELLED: 'x',
-};
+export function feedbackStatusBadge(state: DeliveryState): { labelKey: MessageKey; tone: Tone; icon: IconName } {
+  switch (state) {
+    case 'READY':
+    case 'QUEUED':
+      return { labelKey: 'fb.status.unread', tone: 'amber', icon: 'send' };
+    case 'ACKNOWLEDGED':
+    case 'IN_PROGRESS':
+      return { labelKey: 'fb.status.read', tone: 'agent', icon: 'eye' };
+    case 'RESOLVED':
+    case 'VERIFIED':
+      return { labelKey: 'fb.status.resolved', tone: 'ok', icon: 'check' };
+    case 'CANCELLED':
+      return { labelKey: 'fb.status.cancelled', tone: 'danger', icon: 'x' };
+  }
+}
 
 export function DeliveryChip({ state }: { state: DeliveryState }): ReactNode {
   const { t } = useI18n();
-  const primary = t(progressLabel(state));
+  const badge = feedbackStatusBadge(state);
+  const detail = hasDetail(state) ? t(DELIVERY_LABEL[state]) : null;
   return (
-    <Chip tone={TONE[state]} icon={ICON[state]}>
-      {hasDetail(state) ? `${primary} · ${t(DELIVERY_LABEL[state])}` : primary}
+    <Chip tone={badge.tone} icon={badge.icon}>
+      {detail ? `${t(badge.labelKey)} · ${detail}` : t(badge.labelKey)}
     </Chip>
   );
 }

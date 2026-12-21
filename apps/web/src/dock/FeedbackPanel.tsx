@@ -39,6 +39,71 @@ export function FeedbackPanel(): ReactNode {
   return selected ? <FeedbackDetail feedbackId={selected.feedbackId} revision={selected.revision} /> : <FeedbackList />;
 }
 
+function CopyFeedbackIdButton({ feedbackId }: { feedbackId: string }): ReactNode {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    };
+  }, []);
+
+  const copy = (): void => {
+    const markCopied = (): void => {
+      setCopied(true);
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => {
+        setCopied(false);
+        timer.current = null;
+      }, 2000);
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(feedbackId).then(
+        markCopied,
+        () => toast.push('error', t('common.copyFailed')),
+      );
+      return;
+    }
+    try {
+      const el = document.createElement('textarea');
+      el.value = feedbackId;
+      el.setAttribute('readonly', '');
+      el.style.position = 'fixed';
+      el.style.opacity = '0';
+      document.body.appendChild(el);
+      el.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(el);
+      if (ok) markCopied();
+      else toast.push('error', t('common.copyFailed'));
+    } catch {
+      toast.push('error', t('common.copyFailed'));
+    }
+  };
+
+  return (
+    <>
+      <Button
+        small
+        variant="ghost"
+        icon={copied ? 'check' : 'clipboard'}
+        className="touch-target"
+        aria-label={t('fb.copyIdAria', { id: shortId(feedbackId, 8) })}
+        title={t('fb.copyId')}
+        onClick={copy}
+      >
+        {copied ? t('fb.copiedId') : t('fb.copyId')}
+      </Button>
+      <span className="sr-only" role="status" aria-live="polite">
+        {copied ? t('fb.copiedId') : ''}
+      </span>
+    </>
+  );
+}
+
 // ------------------------------------------------------------------- list
 
 function FeedbackList(): ReactNode {
@@ -212,17 +277,21 @@ function FeedbackList(): ReactNode {
                 </span>
                 <DeliveryChip state={i.deliveryState} />
               </button>
-              {operator ? (
-                <Button
-                  small
-                  variant="ghost"
-                  icon="trash"
-                  disabled={clearBusy}
-                  aria-label={t('fb.clear.one.aria', { title: i.title })}
-                  title={t('fb.clear.one')}
-                  onClick={() => openClear({ scope: 'one', feedbackId: i.feedbackId, revision: i.revision })}
-                />
-              ) : null}
+              <div className="row__btns">
+                <CopyFeedbackIdButton feedbackId={i.feedbackId} />
+                {operator ? (
+                  <Button
+                    small
+                    variant="ghost"
+                    icon="trash"
+                    className="touch-target"
+                    disabled={clearBusy}
+                    aria-label={t('fb.clear.one.aria', { title: i.title })}
+                    title={t('fb.clear.one')}
+                    onClick={() => openClear({ scope: 'one', feedbackId: i.feedbackId, revision: i.revision })}
+                  />
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>
@@ -403,7 +472,10 @@ function FeedbackDetail({ feedbackId, revision }: { feedbackId: string; revision
           <Button small variant="ghost" icon="back" onClick={() => select(null)}>
             {t('fb.back')}
           </Button>
-          {state ? <DeliveryChip state={state} /> : null}
+          <div className="row__btns">
+            <CopyFeedbackIdButton feedbackId={feedbackId} />
+            {state ? <DeliveryChip state={state} /> : null}
+          </div>
         </div>
         {error ? <Notice tone="danger">{error}</Notice> : null}
         {published ? (
