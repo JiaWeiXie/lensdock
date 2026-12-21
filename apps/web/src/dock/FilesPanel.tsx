@@ -10,6 +10,7 @@ import { canOperate, useSession } from '@/state/session';
 import { useWorkspace } from '@/state/workspace';
 import { formatBytes, formatDateTime } from '@/util/format';
 import { utf8ByteLength } from '@/util/text';
+import { canCommitScopedRefresh, isSameFileScope, type FileScope } from './filesScope';
 
 /** Mirrors the runtime name rules so most mistakes are caught before the upload starts. */
 export function fileNameProblem(name: string): 'empty' | 'long' | 'chars' | 'dot' | null {
@@ -32,7 +33,7 @@ export function FilesPanel(): ReactNode {
   const { actor } = useSession();
   const { workspaceId, eventTick } = useWorkspace();
   const [area, setArea] = useState<FileArea>('uploads');
-  const [listing, setListing] = useState<FileListing | null>(null);
+  const [scopedListing, setScopedListing] = useState<{ workspaceId: string; area: FileArea; data: FileListing } | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [upload, setUpload] = useState<UploadState | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -43,13 +44,17 @@ export function FilesPanel(): ReactNode {
   const [dragging, setDragging] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const listSeqRef = useRef(0);
+  const activeScopeRef = useRef<FileScope>({ workspaceId, area });
+  activeScopeRef.current = { workspaceId, area };
+  const listing =
+    scopedListing && isSameFileScope(scopedListing, { workspaceId, area }) ? scopedListing.data : null;
   const deleteTriggerRefs = useRef<Map<string, HTMLElement>>(new Map());
   const cancelBtnRef = useRef<HTMLSpanElement | null>(null);
   const operator = canOperate(actor?.role);
 
   useEffect(() => {
     listSeqRef.current += 1;
-    setListing(null);
+    setScopedListing(null);
     setError(null);
     setConfirmDelete(null);
     setDeleteError(null);
@@ -64,14 +69,22 @@ export function FilesPanel(): ReactNode {
   }, [confirmDelete]);
 
   const refresh = useCallback(async (): Promise<void> => {
+    const requestScope: FileScope = { workspaceId, area };
+    if (!isSameFileScope(requestScope, activeScopeRef.current)) {
+      return;
+    }
     const seq = ++listSeqRef.current;
     try {
       const next = await listFiles(workspaceId, area);
-      if (seq !== listSeqRef.current) return;
-      setListing(next);
+      if (!canCommitScopedRefresh(requestScope, activeScopeRef.current, seq, listSeqRef.current)) {
+        return;
+      }
+      setScopedListing({ workspaceId, area, data: next });
       setError(null);
     } catch (err) {
-      if (seq !== listSeqRef.current) return;
+      if (!canCommitScopedRefresh(requestScope, activeScopeRef.current, seq, listSeqRef.current)) {
+        return;
+      }
       setError(err as ApiError);
     }
   }, [workspaceId, area]);
@@ -92,10 +105,14 @@ export function FilesPanel(): ReactNode {
       setDeleteError(null);
       try {
         await deleteFile(target.workspaceId, target.area, target.name);
-        setConfirmDelete(null);
-        await refresh();
+        if (activeScopeRef.current.workspaceId === target.workspaceId && activeScopeRef.current.area === target.area) {
+          setConfirmDelete(null);
+          await refresh();
+        }
       } catch (err) {
-        setDeleteError({ workspaceId: target.workspaceId, area: target.area, name: target.name, message: describeError(err, t) });
+        if (activeScopeRef.current.workspaceId === target.workspaceId && activeScopeRef.current.area === target.area) {
+          setDeleteError({ workspaceId: target.workspaceId, area: target.area, name: target.name, message: describeError(err, t) });
+        }
       } finally {
         setDeletingName(null);
       }
@@ -108,6 +125,8 @@ export function FilesPanel(): ReactNode {
   }, [refresh, operator, eventTick]);
 
   const startUpload = async (file: File): Promise<void> => {
+    const uploadWorkspaceId = workspaceId;
+    const uploadArea = area;
     setUploadError(null);
     const problem = fileNameProblem(file.name);
     if (problem) {
@@ -123,7 +142,7 @@ export function FilesPanel(): ReactNode {
       setUploadError(t('files.tooManyFiles', { max: usage.maxFiles }));
       return;
     }
-    const exists = area === 'uploads' && listing?.files.some((f) => f.name === file.name);
+    const exists = uploadArea === 'uploads' && listing?.files.some((f) => f.name === file.name);
     if (exists && !overwrite) {
       setUploadError(t('files.exists', { name: file.name }));
       return;
@@ -132,14 +151,22 @@ export function FilesPanel(): ReactNode {
     abort.current = controller;
     setUpload({ name: file.name, loaded: 0, total: file.size });
     try {
-      await uploadFile(workspaceId, file, {
+      await uploadFile(uploadWorkspaceId, file, {
         overwrite,
         signal: controller.signal,
         onProgress: (loaded, total) => setUpload({ name: file.name, loaded, total }),
       });
-      await refresh();
+      if (activeScopeRef.current.workspaceId === uploadWorkspaceId && activeScopeRef.current.area === uploadArea) {
+        await refresh();
+      }
     } catch (err) {
-      if (!isAbortError(err)) setUploadError(describeError(err, t));
+      if (
+        !isAbortError(err) &&
+        activeScopeRef.current.workspaceId === uploadWorkspaceId &&
+        activeScopeRef.current.area === uploadArea
+      ) {
+        setUploadError(describeError(err, t));
+      }
     } finally {
       setUpload(null);
       abort.current = null;
