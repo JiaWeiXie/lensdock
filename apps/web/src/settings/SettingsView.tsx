@@ -197,6 +197,9 @@ function ShortcutTable(): ReactNode {
         placeholder={t('settings.shortcutsSearch')}
         aria-label={t('settings.shortcutsSearchAria')}
       />
+      <p className="sr-only" role="status" aria-live="polite">
+        {t('settings.shortcutsCount', { n: filtered.length })}
+      </p>
       {filtered.length === 0 ? (
         <p className="empty">{t('settings.shortcutsEmpty')}</p>
       ) : (

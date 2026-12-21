@@ -920,6 +920,7 @@ export const enUS: Record<MessageKey, string> = {
 
   'top.lease.label': 'Workspace control status',
   'top.lease.human': 'You are in control',
+  'top.lease.otherHuman': 'Controlled by another operator',
   'top.lease.agent': 'Agent in control',
   'top.lease.paused': 'Paused',
   'top.lease.release': 'Release control',
@@ -937,6 +938,7 @@ export const enUS: Record<MessageKey, string> = {
   'settings.shortcutsCol.keys': 'Shortcut',
   'settings.shortcutsCol.scope': 'Scope',
   'settings.shortcutsEmpty': 'No matching shortcuts',
+  'settings.shortcutsCount': 'Showing {n} shortcuts',
   'shortcut.scope.global': 'Global workspace',
   'shortcut.scope.desktop': 'Remote desktop',
 };

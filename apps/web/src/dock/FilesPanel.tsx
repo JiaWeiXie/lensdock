@@ -37,13 +37,27 @@ export function FilesPanel(): ReactNode {
   const [upload, setUpload] = useState<UploadState | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [overwrite, setOverwrite] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ workspaceId: string; area: FileArea; name: string } | null>(null);
   const [deletingName, setDeletingName] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<{ name: string; message: string } | null>(null);
+  const [deleteError, setDeleteError] = useState<{ workspaceId: string; area: FileArea; name: string; message: string } | null>(null);
   const [dragging, setDragging] = useState(false);
   const abort = useRef<AbortController | null>(null);
   const deleteTriggerRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const cancelBtnRef = useRef<HTMLSpanElement | null>(null);
   const operator = canOperate(actor?.role);
+
+  useEffect(() => {
+    setConfirmDelete(null);
+    setDeleteError(null);
+  }, [workspaceId, area]);
+
+  useEffect(() => {
+    if (confirmDelete) {
+      requestAnimationFrame(() => {
+        cancelBtnRef.current?.querySelector('button')?.focus();
+      });
+    }
+  }, [confirmDelete]);
 
   const refresh = useCallback(async (): Promise<void> => {
     try {
@@ -63,16 +77,17 @@ export function FilesPanel(): ReactNode {
   }, []);
 
   const executeInlineDelete = useCallback(
-    async (name: string): Promise<void> => {
+    async (target: { workspaceId: string; area: FileArea; name: string }): Promise<void> => {
       if (deletingName) return;
-      setDeletingName(name);
+      if (target.workspaceId !== workspaceId || target.area !== area) return;
+      setDeletingName(target.name);
       setDeleteError(null);
       try {
-        await deleteFile(workspaceId, area, name);
+        await deleteFile(target.workspaceId, target.area, target.name);
         setConfirmDelete(null);
         await refresh();
       } catch (err) {
-        setDeleteError({ name, message: describeError(err, t) });
+        setDeleteError({ workspaceId: target.workspaceId, area: target.area, name: target.name, message: describeError(err, t) });
       } finally {
         setDeletingName(null);
       }
@@ -217,9 +232,19 @@ export function FilesPanel(): ReactNode {
       {listing && listing.files.length === 0 ? <p className="empty">{t('files.empty')}</p> : null}
       <ul className="rows">
         {listing?.files.map((f) => {
-          const isConfirming = confirmDelete === f.name;
+          const isConfirming =
+            confirmDelete !== null &&
+            confirmDelete.workspaceId === workspaceId &&
+            confirmDelete.area === area &&
+            confirmDelete.name === f.name;
           const isDeleting = deletingName === f.name;
-          const rowErr = deleteError?.name === f.name ? deleteError.message : null;
+          const rowErr =
+            deleteError &&
+            deleteError.workspaceId === workspaceId &&
+            deleteError.area === area &&
+            deleteError.name === f.name
+              ? deleteError.message
+              : null;
           return (
             <li
               key={f.name}
@@ -240,10 +265,19 @@ export function FilesPanel(): ReactNode {
                   <div className="file-confirm" role="region" aria-label={t('files.deleteInlinePrompt')}>
                     <span className="file-confirm__text">{t('files.deleteInlinePrompt')}</span>
                     <div className="row__btns">
-                      <Button small variant="ghost" className="touch-target" disabled={isDeleting} onClick={() => cancelInlineDelete(f.name)}>
-                        {t('common.cancel')}
-                      </Button>
-                      <Button small variant="danger" icon="trash" className="touch-target" busy={isDeleting} onClick={() => void executeInlineDelete(f.name)}>
+                      <span ref={cancelBtnRef}>
+                        <Button small variant="ghost" className="touch-target" disabled={isDeleting} onClick={() => cancelInlineDelete(f.name)}>
+                          {t('common.cancel')}
+                        </Button>
+                      </span>
+                      <Button
+                        small
+                        variant="danger"
+                        icon="trash"
+                        className="touch-target"
+                        busy={isDeleting}
+                        onClick={() => void executeInlineDelete({ workspaceId, area, name: f.name })}
+                      >
                         {t('files.deleteConfirm')}
                       </Button>
                     </div>
@@ -275,7 +309,7 @@ export function FilesPanel(): ReactNode {
                       aria-label={t('files.deleteAria', { name: f.name })}
                       onClick={() => {
                         setDeleteError(null);
-                        setConfirmDelete(f.name);
+                        setConfirmDelete({ workspaceId, area, name: f.name });
                       }}
                     />
                   </span>

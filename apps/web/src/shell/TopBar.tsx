@@ -35,11 +35,13 @@ export function TopBar(): ReactNode {
   const leasePill: { kind: 'paused' | 'human' | 'agent' | 'other'; text: string } =
     collabMode === 'enabled' && agentPaused
       ? { kind: 'paused', text: t('top.lease.paused') }
-      : owner.mine || owner.state === 'HUMAN'
+      : owner.mine
         ? { kind: 'human', text: t('top.lease.human') }
-        : owner.state === 'AGENT'
-          ? { kind: 'agent', text: t('top.lease.agent') }
-          : { kind: 'other', text: t(owner.labelKey) };
+        : owner.state === 'HUMAN'
+          ? { kind: 'other', text: t('top.lease.otherHuman') }
+          : owner.state === 'AGENT'
+            ? { kind: 'agent', text: t('top.lease.agent') }
+            : { kind: 'other', text: t(owner.labelKey) };
 
   const connection: { tone: Tone; text: string } = (() => {
     switch (rfb.phase) {

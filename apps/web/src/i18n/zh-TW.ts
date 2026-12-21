@@ -922,6 +922,7 @@ export const zhTW = {
 
   'top.lease.label': '工作區控制狀態',
   'top.lease.human': '您控制中',
+  'top.lease.otherHuman': '其他操作者控制中',
   'top.lease.agent': 'Agent 控制中',
   'top.lease.paused': '已暫停',
   'top.lease.release': '釋放控制',
@@ -939,6 +940,7 @@ export const zhTW = {
   'settings.shortcutsCol.keys': '快捷鍵',
   'settings.shortcutsCol.scope': '適用範圍',
   'settings.shortcutsEmpty': '找不到符合的快捷鍵',
+  'settings.shortcutsCount': '顯示 {n} 項快捷鍵',
   'shortcut.scope.global': '全域工作站',
   'shortcut.scope.desktop': '遠端桌面',
 } as const;
