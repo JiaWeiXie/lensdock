@@ -3,13 +3,14 @@ import type { ApiError } from '@/api/http';
 import { isAbortError } from '@/util/async';
 import type { FileArea, FileListing } from '@/api/types';
 import { deleteFile, fileDownloadUrl, listFiles, uploadFile } from '@/api/workspace';
-import { Button, Meter, Modal, Notice, Tabs, tabPanelId } from '@/components/ui';
+import { Button, Meter, Notice, Tabs, tabPanelId } from '@/components/ui';
 import { describeError } from '@/errors';
 import { useI18n } from '@/i18n';
 import { canOperate, useSession } from '@/state/session';
 import { useWorkspace } from '@/state/workspace';
 import { formatBytes, formatDateTime } from '@/util/format';
 import { utf8ByteLength } from '@/util/text';
+import { canCommitScopedRefresh, isSameFileScope, type FileScope } from './filesScope';
 
 /** Mirrors the runtime name rules so most mistakes are caught before the upload starts. */
 export function fileNameProblem(name: string): 'empty' | 'long' | 'chars' | 'dot' | null {
@@ -32,30 +33,100 @@ export function FilesPanel(): ReactNode {
   const { actor } = useSession();
   const { workspaceId, eventTick } = useWorkspace();
   const [area, setArea] = useState<FileArea>('uploads');
-  const [listing, setListing] = useState<FileListing | null>(null);
+  const [scopedListing, setScopedListing] = useState<{ workspaceId: string; area: FileArea; data: FileListing } | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [upload, setUpload] = useState<UploadState | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [overwrite, setOverwrite] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ workspaceId: string; area: FileArea; name: string } | null>(null);
+  const [deletingName, setDeletingName] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<{ workspaceId: string; area: FileArea; name: string; message: string } | null>(null);
   const [dragging, setDragging] = useState(false);
   const abort = useRef<AbortController | null>(null);
+  const listSeqRef = useRef(0);
+  const activeScopeRef = useRef<FileScope>({ workspaceId, area });
+  activeScopeRef.current = { workspaceId, area };
+  const listing =
+    scopedListing && isSameFileScope(scopedListing, { workspaceId, area }) ? scopedListing.data : null;
+  const deleteTriggerRefs = useRef<Map<string, HTMLElement>>(new Map());
+  const cancelBtnRef = useRef<HTMLSpanElement | null>(null);
   const operator = canOperate(actor?.role);
 
+  useEffect(() => {
+    listSeqRef.current += 1;
+    setScopedListing(null);
+    setError(null);
+    setConfirmDelete(null);
+    setDeleteError(null);
+  }, [workspaceId, area]);
+
+  useEffect(() => {
+    if (confirmDelete) {
+      requestAnimationFrame(() => {
+        cancelBtnRef.current?.querySelector('button')?.focus();
+      });
+    }
+  }, [confirmDelete]);
+
   const refresh = useCallback(async (): Promise<void> => {
+    const requestScope: FileScope = { workspaceId, area };
+    if (!isSameFileScope(requestScope, activeScopeRef.current)) {
+      return;
+    }
+    const seq = ++listSeqRef.current;
     try {
-      setListing(await listFiles(workspaceId, area));
+      const next = await listFiles(workspaceId, area);
+      if (!canCommitScopedRefresh(requestScope, activeScopeRef.current, seq, listSeqRef.current)) {
+        return;
+      }
+      setScopedListing({ workspaceId, area, data: next });
       setError(null);
     } catch (err) {
+      if (!canCommitScopedRefresh(requestScope, activeScopeRef.current, seq, listSeqRef.current)) {
+        return;
+      }
       setError(err as ApiError);
     }
   }, [workspaceId, area]);
+
+  const cancelInlineDelete = useCallback((name: string): void => {
+    setConfirmDelete(null);
+    setDeleteError(null);
+    requestAnimationFrame(() => {
+      deleteTriggerRefs.current.get(name)?.focus();
+    });
+  }, []);
+
+  const executeInlineDelete = useCallback(
+    async (target: { workspaceId: string; area: FileArea; name: string }): Promise<void> => {
+      if (deletingName) return;
+      if (target.workspaceId !== workspaceId || target.area !== area) return;
+      setDeletingName(target.name);
+      setDeleteError(null);
+      try {
+        await deleteFile(target.workspaceId, target.area, target.name);
+        if (activeScopeRef.current.workspaceId === target.workspaceId && activeScopeRef.current.area === target.area) {
+          setConfirmDelete(null);
+          await refresh();
+        }
+      } catch (err) {
+        if (activeScopeRef.current.workspaceId === target.workspaceId && activeScopeRef.current.area === target.area) {
+          setDeleteError({ workspaceId: target.workspaceId, area: target.area, name: target.name, message: describeError(err, t) });
+        }
+      } finally {
+        setDeletingName(null);
+      }
+    },
+    [area, deletingName, refresh, t, workspaceId],
+  );
 
   useEffect(() => {
     if (operator) void refresh();
   }, [refresh, operator, eventTick]);
 
   const startUpload = async (file: File): Promise<void> => {
+    const uploadWorkspaceId = workspaceId;
+    const uploadArea = area;
     setUploadError(null);
     const problem = fileNameProblem(file.name);
     if (problem) {
@@ -71,7 +142,7 @@ export function FilesPanel(): ReactNode {
       setUploadError(t('files.tooManyFiles', { max: usage.maxFiles }));
       return;
     }
-    const exists = area === 'uploads' && listing?.files.some((f) => f.name === file.name);
+    const exists = uploadArea === 'uploads' && listing?.files.some((f) => f.name === file.name);
     if (exists && !overwrite) {
       setUploadError(t('files.exists', { name: file.name }));
       return;
@@ -80,14 +151,22 @@ export function FilesPanel(): ReactNode {
     abort.current = controller;
     setUpload({ name: file.name, loaded: 0, total: file.size });
     try {
-      await uploadFile(workspaceId, file, {
+      await uploadFile(uploadWorkspaceId, file, {
         overwrite,
         signal: controller.signal,
         onProgress: (loaded, total) => setUpload({ name: file.name, loaded, total }),
       });
-      await refresh();
+      if (activeScopeRef.current.workspaceId === uploadWorkspaceId && activeScopeRef.current.area === uploadArea) {
+        await refresh();
+      }
     } catch (err) {
-      if (!isAbortError(err)) setUploadError(describeError(err, t));
+      if (
+        !isAbortError(err) &&
+        activeScopeRef.current.workspaceId === uploadWorkspaceId &&
+        activeScopeRef.current.area === uploadArea
+      ) {
+        setUploadError(describeError(err, t));
+      }
     } finally {
       setUpload(null);
       abort.current = null;
@@ -187,52 +266,96 @@ export function FilesPanel(): ReactNode {
 
       {listing && listing.files.length === 0 ? <p className="empty">{t('files.empty')}</p> : null}
       <ul className="rows">
-        {listing?.files.map((f) => (
-          <li key={f.name} className="row">
-            <div className="row__main">
-              <strong className="row__name">{f.name}</strong>
-              <span className="row__meta mono">
-                {formatBytes(f.size)} · {formatDateTime(f.modifiedAt, locale)}
-              </span>
-            </div>
-            <div className="row__btns">
-              <a className="btn btn--secondary btn--sm" href={fileDownloadUrl(workspaceId, area, f.name)} download={f.name}>
-                <span className="btn__label">{t('files.download')}</span>
-              </a>
-              <Button small variant="ghost" icon="trash" aria-label={t('files.delete')} onClick={() => setConfirmDelete(f.name)} />
-            </div>
-          </li>
-        ))}
+        {listing?.files.map((f) => {
+          const isConfirming =
+            confirmDelete !== null &&
+            confirmDelete.workspaceId === workspaceId &&
+            confirmDelete.area === area &&
+            confirmDelete.name === f.name;
+          const isDeleting = deletingName === f.name;
+          const rowErr =
+            deleteError &&
+            deleteError.workspaceId === workspaceId &&
+            deleteError.area === area &&
+            deleteError.name === f.name
+              ? deleteError.message
+              : null;
+          return (
+            <li
+              key={f.name}
+              className={`row${isConfirming ? ' row--confirm-delete' : ''}`}
+              onKeyDown={(e) => {
+                if (isConfirming && !isDeleting && e.key === 'Escape') {
+                  e.preventDefault();
+                  cancelInlineDelete(f.name);
+                }
+              }}
+            >
+              <div className="row__main">
+                <strong className="row__name">{f.name}</strong>
+                <span className="row__meta mono">
+                  {formatBytes(f.size)} · {t('files.updatedAt', { time: formatDateTime(f.modifiedAt, locale) })}
+                </span>
+                {isConfirming ? (
+                  <div className="file-confirm" role="region" aria-label={t('files.deleteInlinePrompt')}>
+                    <span className="file-confirm__text">{t('files.deleteInlinePrompt')}</span>
+                    <div className="row__btns">
+                      <span ref={cancelBtnRef}>
+                        <Button small variant="ghost" className="touch-target" disabled={isDeleting} onClick={() => cancelInlineDelete(f.name)}>
+                          {t('common.cancel')}
+                        </Button>
+                      </span>
+                      <Button
+                        small
+                        variant="danger"
+                        icon="trash"
+                        className="touch-target"
+                        busy={isDeleting}
+                        onClick={() => void executeInlineDelete({ workspaceId, area, name: f.name })}
+                      >
+                        {t('files.deleteConfirm')}
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+                {rowErr ? (
+                  <p className="field__error" role="alert">
+                    {rowErr}
+                  </p>
+                ) : null}
+              </div>
+              {!isConfirming ? (
+                <div className="row__btns">
+                  <a className="btn btn--secondary btn--sm touch-target" href={fileDownloadUrl(workspaceId, area, f.name)} download={f.name}>
+                    <span className="btn__label">{t('files.download')}</span>
+                  </a>
+                  <span
+                    ref={(el) => {
+                      const btn = el?.querySelector('button');
+                      if (btn) deleteTriggerRefs.current.set(f.name, btn);
+                      else deleteTriggerRefs.current.delete(f.name);
+                    }}
+                  >
+                    <Button
+                      small
+                      variant="ghost"
+                      icon="trash"
+                      className="touch-target"
+                      aria-label={t('files.deleteAria', { name: f.name })}
+                      onClick={() => {
+                        setDeleteError(null);
+                        setConfirmDelete({ workspaceId, area, name: f.name });
+                      }}
+                    />
+                  </span>
+                </div>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
 
       </div>
-
-      <Modal
-        open={confirmDelete !== null}
-        onClose={() => setConfirmDelete(null)}
-        title={t('files.deleteTitle')}
-        footer={
-          <>
-            <Button onClick={() => setConfirmDelete(null)}>{t('common.cancel')}</Button>
-            <Button
-              variant="danger"
-              icon="trash"
-              onClick={() => {
-                const name = confirmDelete;
-                if (!name) return;
-                void deleteFile(workspaceId, area, name)
-                  .then(refresh)
-                  .catch((err: unknown) => setUploadError(describeError(err, t)))
-                  .finally(() => setConfirmDelete(null));
-              }}
-            >
-              {t('files.delete')}
-            </Button>
-          </>
-        }
-      >
-        <p>{t('files.deleteBody', { name: confirmDelete ?? '' })}</p>
-      </Modal>
     </section>
   );
 }

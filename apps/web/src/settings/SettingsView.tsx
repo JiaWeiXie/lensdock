@@ -5,7 +5,8 @@ import { getSystem } from '@/api/system';
 import type { ReleaseInfo, StorageUsage, SystemInfo, UpdateCandidate, UpdatePhase, UpdateStatus, UpdateStorage } from '@/api/types';
 import { Button, Chip, Notice, useToast, type Tone } from '@/components/ui';
 import { describeError } from '@/errors';
-import { useI18n, type Lang, type MessageKey } from '@/i18n';
+import { useI18n, type MessageKey } from '@/i18n';
+import { GLOBAL_SHORTCUTS } from '@/shell/useShortcuts';
 import { useSession } from '@/state/session';
 import { FONT_SIZES, useUi } from '@/state/ui';
 import { useWorkspace } from '@/state/workspace';
@@ -61,13 +62,27 @@ export function SettingsView(): ReactNode {
       <section className="panel">
         <h2>{t('settings.general')}</h2>
         <div className="settings__grid">
-          <label className="field">
+          <div className="field">
             <span className="field__label">{t('settings.language')}</span>
-            <select className="input" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
-              <option value="zh-TW">繁體中文 (zh-TW)</option>
-              <option value="en-US">English (en-US)</option>
-            </select>
-          </label>
+            <div className="segmented" role="group" aria-label={t('settings.language')}>
+              <button
+                type="button"
+                className={`segmented__btn touch-target${lang === 'zh-TW' ? ' is-active' : ''}`}
+                aria-pressed={lang === 'zh-TW'}
+                onClick={() => setLang('zh-TW')}
+              >
+                {t('settings.lang.zhTW')}
+              </button>
+              <button
+                type="button"
+                className={`segmented__btn touch-target${lang === 'en-US' ? ' is-active' : ''}`}
+                aria-pressed={lang === 'en-US'}
+                onClick={() => setLang('en-US')}
+              >
+                {t('settings.lang.enUS')}
+              </button>
+            </div>
+          </div>
           <label className="field">
             <span className="field__label">{t('settings.fontSize')}</span>
             <select className="input" aria-label={t('settings.fontSize')} aria-describedby="settings-font-size-note" value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))}>
@@ -161,26 +176,55 @@ export function SettingsView(): ReactNode {
 
 function ShortcutTable(): ReactNode {
   const { t } = useI18n();
-  const rows: { keys: string; labelKey: MessageKey }[] = [
-    { keys: 'Alt+Shift+K', labelKey: 'shortcut.control' },
-    { keys: 'Alt+Shift+C', labelKey: 'shortcut.capture' },
-    { keys: 'Alt+Shift+F', labelKey: 'shortcut.fullscreen' },
-    { keys: 'Alt+Shift+M', labelKey: 'shortcut.fit' },
-    { keys: 'Alt+Shift+D', labelKey: 'shortcut.dock' },
-  ];
+  const [query, setQuery] = useState('');
+  const normalized = query.trim().toLowerCase();
+  const filtered = GLOBAL_SHORTCUTS.filter((s) => {
+    if (!normalized) return true;
+    return (
+      s.keys.toLowerCase().includes(normalized) ||
+      t(s.labelKey).toLowerCase().includes(normalized) ||
+      t(s.scopeKey).toLowerCase().includes(normalized)
+    );
+  });
+
   return (
-    <table className="table table--tight">
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.keys}>
-            <td>
-              <kbd>{r.keys}</kbd>
-            </td>
-            <td>{t(r.labelKey)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="shortcuts-box">
+      <input
+        type="search"
+        className="input shortcuts-search touch-target"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder={t('settings.shortcutsSearch')}
+        aria-label={t('settings.shortcutsSearchAria')}
+      />
+      <p className="sr-only" role="status" aria-live="polite">
+        {t('settings.shortcutsCount', { n: filtered.length })}
+      </p>
+      {filtered.length === 0 ? (
+        <p className="empty">{t('settings.shortcutsEmpty')}</p>
+      ) : (
+        <table className="table table--tight shortcuts-table">
+          <thead>
+            <tr>
+              <th>{t('settings.shortcutsCol.action')}</th>
+              <th>{t('settings.shortcutsCol.keys')}</th>
+              <th>{t('settings.shortcutsCol.scope')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((r) => (
+              <tr key={r.code}>
+                <td>{t(r.labelKey)}</td>
+                <td>
+                  <kbd>{r.keys}</kbd>
+                </td>
+                <td className="row__meta">{t(r.scopeKey)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }
 

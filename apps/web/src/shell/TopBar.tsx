@@ -27,10 +27,27 @@ export function TopBar(): ReactNode {
   const owner = useOwner();
   const rfb = useRfb();
   const capture = useCapture();
-  const { collaborationVisible: collaboration } = useAgentControl();
+  const { collaborationVisible: collaboration, paused: agentPaused, collaboration: collabMode } = useAgentControl();
   const { setDockTab } = useUi();
   const [route, navigate] = useRoute();
   const [toolsExpanded, setToolsExpanded] = useState(false);
+
+  const ownerText = owner.mine
+    ? t('top.lease.human')
+    : owner.state === 'HUMAN'
+      ? t('top.lease.otherHuman')
+      : owner.state === 'AGENT'
+        ? t('top.lease.agent')
+        : t(owner.labelKey);
+
+  const leasePill: { kind: 'paused' | 'human' | 'agent' | 'other'; text: string } =
+    collabMode === 'enabled' && agentPaused
+      ? { kind: 'paused', text: `${t('top.lease.paused')} · ${ownerText}` }
+      : owner.mine
+        ? { kind: 'human', text: ownerText }
+        : owner.state === 'AGENT'
+          ? { kind: 'agent', text: ownerText }
+          : { kind: 'other', text: ownerText };
 
   const connection: { tone: Tone; text: string } = (() => {
     switch (rfb.phase) {
@@ -79,9 +96,16 @@ export function TopBar(): ReactNode {
           <Chip tone={connection.tone} icon={rfb.phase === 'connected' ? 'link' : 'plug'}>
             {connection.text}
           </Chip>
-          <span className="chip chip--owner" data-state={owner.state}>
+          <span
+            className={`chip chip--owner lease-pill lease-pill--${leasePill.kind}`}
+            data-state={owner.state}
+            data-lease={leasePill.kind}
+            role="status"
+            aria-live="polite"
+            aria-label={`${t('top.lease.label')}: ${leasePill.text}`}
+          >
             <OwnerGlyph state={owner.state} size={16} />
-            {t(owner.labelKey)}
+            <span>{leasePill.text}</span>
           </span>
           {collaboration && feedStatus === 'reconnecting' ? <Chip tone="amber" icon="warning">{t('top.events.polling')}</Chip> : null}
         </div>
@@ -89,8 +113,8 @@ export function TopBar(): ReactNode {
       <div className="top__row top__row--commands">
         <div className="top__primary">
           {lease ? (
-            <Button small variant="warn" icon="release" busy={busy} onClick={() => void release()}>
-              {t('top.release')}
+            <Button small variant="warn" icon="release" className="touch-target" busy={busy} onClick={() => void release()}>
+              {t('top.lease.release')}
             </Button>
           ) : null}
           <AgentControlButton variant="toolbar" />

@@ -911,6 +911,38 @@ export const zhTW = {
   'agent.err.AGENT_MODE_DISABLED': 'Agent 協作已關閉，請先到設定開啟。',
   'agent.err.AGENT_PAUSED': 'Agent 已暫停，恢復後才能控制瀏覽器。',
   'agent.err.UPSTREAM_UNAVAILABLE': 'Runtime 沒有回應，因此使用模式未知，未做任何假設。',
+
+  'fb.status.unread': '待讀取',
+  'fb.status.read': '已讀取',
+  'fb.status.resolved': '已解決',
+  'fb.status.cancelled': '已取消',
+  'fb.copyId': '複製 ID',
+  'fb.copyIdAria': '複製回饋 ID {id}',
+  'fb.copiedId': '已複製',
+
+  'top.lease.label': '工作區控制狀態',
+  'top.lease.human': '您控制中',
+  'top.lease.otherHuman': '其他操作者控制中',
+  'top.lease.agent': 'Agent 控制中',
+  'top.lease.paused': '已暫停',
+  'top.lease.release': '釋放控制',
+
+  'files.updatedAt': '更新於 {time}',
+  'files.deleteInlinePrompt': '確認永久刪除此檔？',
+  'files.deleteConfirm': '確認刪除',
+  'files.deleteAria': '刪除 {name}',
+
+  'settings.lang.zhTW': '繁體中文',
+  'settings.lang.enUS': 'English',
+  'settings.shortcutsSearch': '搜尋全域快捷鍵…',
+  'settings.shortcutsSearchAria': '搜尋全域快捷鍵',
+  'settings.shortcutsCol.action': '動作',
+  'settings.shortcutsCol.keys': '快捷鍵',
+  'settings.shortcutsCol.scope': '適用範圍',
+  'settings.shortcutsEmpty': '找不到符合的快捷鍵',
+  'settings.shortcutsCount': '顯示 {n} 項快捷鍵',
+  'shortcut.scope.global': '全域工作站',
+  'shortcut.scope.desktop': '遠端桌面',
 } as const;
 
 export type MessageKey = keyof typeof zhTW;
